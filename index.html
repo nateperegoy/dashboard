@@ -3086,8 +3086,8 @@ function renderBoard() {
 function renderCard(card) {
   const color = getProjectColor(card.projectId);
   return `
-    <div class="card" data-card-id="${card.id}" style="--card-tint:${color}" onclick="if(document.body.classList.contains('select-mode')){event.stopPropagation();toggleSelectCard('${card.id}',this)}">
-      <div class="card-select-cb" onclick="event.stopPropagation();enterSelectMode();toggleSelectCard('${card.id}',this.parentElement)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></div>
+    <div class="card" data-card-id="${card.id}" style="--card-tint:${color}">
+      <div class="card-select-cb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></div>
       <div class="card-color-bar" style="background:${color}"></div>
       <div class="card-main">
         <svg class="card-rock" viewBox="0 0 20 20" fill="none"><path d="M3 15.5C3 15.5 3.6 12.5 5.5 10.5C6.7 9.3 7.3 8 7.9 6.2C8.5 4.8 9.7 3.5 10.9 4.1C12.1 4.7 12.7 4.7 13.9 5.9C15.1 7.1 15.7 9.5 16.3 11.3C16.9 13.1 16.3 15.5 16.3 15.5Z" fill="currentColor" opacity="0.4"/><path d="M3 15.5C3 15.5 3.6 12.5 5.5 10.5C6.7 9.3 7.3 8 7.9 6.2C8.5 4.8 9.7 3.5 10.9 4.1C12.1 4.7 12.7 4.7 13.9 5.9C15.1 7.1 15.7 9.5 16.3 11.3C16.9 13.1 16.3 15.5 16.3 15.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -5424,6 +5424,31 @@ function archiveSelected() {
   exitSelectMode();
   renderAll();
 }
+
+// Event delegation for multi-select clicks
+document.addEventListener('click', (e) => {
+  // Click on checkbox → enter select mode + toggle
+  const cb = e.target.closest('.card-select-cb');
+  if (cb) {
+    e.stopPropagation();
+    e.preventDefault();
+    const cardEl = cb.closest('.card');
+    if (!cardEl) return;
+    const cardId = cardEl.dataset.cardId;
+    if (!document.body.classList.contains('select-mode')) enterSelectMode();
+    toggleSelectCard(cardId, cardEl);
+    return;
+  }
+  // In select mode, clicking the card body toggles selection
+  if (document.body.classList.contains('select-mode')) {
+    const cardEl = e.target.closest('.card');
+    if (cardEl && !e.target.closest('.card-edit-btn') && !e.target.closest('[contenteditable]')) {
+      e.stopPropagation();
+      e.preventDefault();
+      toggleSelectCard(cardEl.dataset.cardId, cardEl);
+    }
+  }
+}, true);
 
 function archiveCard(cardId) {
   const card = state.cards.find(c => c.id === cardId);
