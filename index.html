@@ -3964,9 +3964,12 @@ function renderWeek() {
         const newCol = evt.to.dataset.column;
         const card = state.cards.find(c => c.id === cardId);
         if (card) {
-          // Dragging between Big Rocks and day columns → copy, keep original
+          // Dragging between Big Rocks and day columns → copy, keep original (skip if same title already in destination)
           if ((fromCol === THIS_WEEK_ROCKS.id && newCol !== THIS_WEEK_ROCKS.id) ||
               (newCol === THIS_WEEK_ROCKS.id && fromCol !== THIS_WEEK_ROCKS.id)) {
+            const titleKey = (card.title || '').trim().toLowerCase();
+            const alreadyThere = state.cards.some(c => c.column === newCol && (c.title || '').trim().toLowerCase() === titleKey);
+            if (alreadyThere) { renderWeek(); return; }
             const clone = JSON.parse(JSON.stringify(card));
             clone.id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
             clone.column = newCol;
@@ -5305,6 +5308,22 @@ function migrateState() {
       if (dupeMap[c.projectId]) { c.projectId = dupeMap[c.projectId]; changed = true; }
     });
     state.projects = state.projects.filter(p => !dupeMap[p.id]);
+    changed = true;
+  }
+
+  // ── Deduplicate cards by title within same column ──
+  const cardSeen = {};
+  const dupeCardIds = new Set();
+  state.cards.forEach(c => {
+    const key = c.column + '::' + (c.title || '').trim().toLowerCase();
+    if (cardSeen[key]) {
+      dupeCardIds.add(c.id);
+    } else {
+      cardSeen[key] = true;
+    }
+  });
+  if (dupeCardIds.size > 0) {
+    state.cards = state.cards.filter(c => !dupeCardIds.has(c.id));
     changed = true;
   }
 
