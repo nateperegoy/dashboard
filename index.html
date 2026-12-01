@@ -5277,6 +5277,33 @@ function migrateState() {
     if (i !== -1) { p.color = DEFAULT_COLORS[i]; changed = true; }
   });
 
+  // ── Strip " Label" suffix from project names ──
+  (state.projects || []).forEach(p => {
+    if (p.name && / Label$/i.test(p.name)) {
+      p.name = p.name.replace(/ Label$/i, '');
+      changed = true;
+    }
+  });
+
+  // ── Deduplicate projects by name (keep the first, reassign cards) ──
+  const seenNames = {};
+  const dupeMap = {};
+  (state.projects || []).forEach(p => {
+    const key = (p.name || '').trim().toLowerCase();
+    if (seenNames[key]) {
+      dupeMap[p.id] = seenNames[key];
+    } else {
+      seenNames[key] = p.id;
+    }
+  });
+  if (Object.keys(dupeMap).length > 0) {
+    state.cards.forEach(c => {
+      if (dupeMap[c.projectId]) { c.projectId = dupeMap[c.projectId]; changed = true; }
+    });
+    state.projects = state.projects.filter(p => !dupeMap[p.id]);
+    changed = true;
+  }
+
   // ── Week rollover: migrate next-week cards to this-week when Monday advances ──
   const now = new Date();
   const dayOfWeek = now.getDay();
