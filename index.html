@@ -5311,22 +5311,6 @@ function migrateState() {
     changed = true;
   }
 
-  // ── Deduplicate cards by title within same column ──
-  const cardSeen = {};
-  const dupeCardIds = new Set();
-  state.cards.forEach(c => {
-    const key = c.column + '::' + (c.title || '').trim().toLowerCase();
-    if (cardSeen[key]) {
-      dupeCardIds.add(c.id);
-    } else {
-      cardSeen[key] = true;
-    }
-  });
-  if (dupeCardIds.size > 0) {
-    state.cards = state.cards.filter(c => !dupeCardIds.has(c.id));
-    changed = true;
-  }
-
   // ── Week rollover: migrate next-week cards to this-week when Monday advances ──
   const now = new Date();
   const dayOfWeek = now.getDay();
@@ -5385,6 +5369,22 @@ function migrateState() {
   // Always update the stored month
   if (state.lastMonth !== currentMonthKey) {
     state.lastMonth = currentMonthKey;
+    changed = true;
+  }
+
+  // ── Deduplicate cards by title within same column (runs AFTER rollovers) ──
+  const cardSeen = {};
+  const dupeCardIds = new Set();
+  state.cards.forEach(c => {
+    const key = c.column + '::' + (c.title || '').trim().toLowerCase();
+    if (cardSeen[key]) {
+      dupeCardIds.add(c.id);
+    } else {
+      cardSeen[key] = true;
+    }
+  });
+  if (dupeCardIds.size > 0) {
+    state.cards = state.cards.filter(c => !dupeCardIds.has(c.id));
     changed = true;
   }
 
