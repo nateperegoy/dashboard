@@ -393,6 +393,69 @@ body {
 }
 .card:hover .card-rock { opacity: 1; filter: brightness(1.5); }
 
+/* Multi-select */
+.card .card-select-cb {
+  position: absolute;
+  top: 6px; right: 6px;
+  width: 22px; height: 22px;
+  border-radius: 50%;
+  border: 2px solid var(--border);
+  background: var(--surface);
+  cursor: pointer;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  z-index: 2;
+  transition: background 0.15s, border-color 0.15s, transform 0.15s;
+}
+.card .card-select-cb svg { width: 14px; height: 14px; display: none; }
+.card:hover .card-select-cb { display: flex; }
+body.select-mode .card .card-select-cb { display: flex; }
+body.select-mode .card { cursor: pointer; }
+.card.selected .card-select-cb {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.card.selected .card-select-cb svg { display: block; color: #fff; }
+.card.selected { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent); }
+
+.select-bar {
+  position: fixed;
+  bottom: 24px;
+  left: 50%; transform: translateX(-50%);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 8px 8px 8px 16px;
+  display: none;
+  align-items: center;
+  gap: 12px;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.18);
+  z-index: 999;
+  font-size: 14px;
+  color: var(--text);
+  min-width: 200px;
+}
+.select-bar.active { display: flex; }
+.select-bar-count { font-weight: 600; white-space: nowrap; }
+.select-bar-actions { display: flex; gap: 6px; margin-left: auto; }
+.select-bar-btn {
+  border: none; border-radius: 10px; padding: 8px 14px;
+  font-size: 13px; font-weight: 600; cursor: pointer;
+  transition: background 0.15s, transform 0.1s;
+}
+.select-bar-btn:active { transform: scale(0.96); }
+.select-bar-btn.archive {
+  background: var(--accent);
+  color: #fff;
+}
+.select-bar-btn.archive:hover { filter: brightness(1.1); }
+.select-bar-btn.cancel {
+  background: var(--accent-light, #eee);
+  color: var(--text);
+}
+.select-bar-btn.cancel:hover { background: var(--border); }
+
 /* Card dropdown menu */
 .card-menu-overlay {
   position: fixed;
@@ -2205,6 +2268,14 @@ body {
   </button>
 </div>
 
+<div class="select-bar" id="select-bar">
+  <span class="select-bar-count" id="select-bar-count">0 selected</span>
+  <div class="select-bar-actions">
+    <button class="select-bar-btn cancel" onclick="exitSelectMode()">Done</button>
+    <button class="select-bar-btn archive" onclick="archiveSelected()">Archive</button>
+  </div>
+</div>
+
 <div class="quick-add-overlay" id="quick-add-overlay" onclick="if(event.target===this)closeQuickAdd()">
   <div class="quick-add-panel" id="quick-add-panel"></div>
 </div>
@@ -2861,6 +2932,7 @@ function setActiveTab(view) {
 }
 
 function renderAll() {
+  if (document.body.classList.contains('select-mode')) exitSelectMode();
   renderBoard();
   if (document.getElementById('week-view').classList.contains('active')) renderWeek();
   if (document.getElementById('today-view').classList.contains('active')) showToday();
@@ -3014,7 +3086,8 @@ function renderBoard() {
 function renderCard(card) {
   const color = getProjectColor(card.projectId);
   return `
-    <div class="card" data-card-id="${card.id}" style="--card-tint:${color}">
+    <div class="card" data-card-id="${card.id}" style="--card-tint:${color}" onclick="if(document.body.classList.contains('select-mode')){event.stopPropagation();toggleSelectCard('${card.id}',this)}">
+      <div class="card-select-cb" onclick="event.stopPropagation();enterSelectMode();toggleSelectCard('${card.id}',this.parentElement)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></div>
       <div class="card-color-bar" style="background:${color}"></div>
       <div class="card-main">
         <svg class="card-rock" viewBox="0 0 20 20" fill="none"><path d="M3 15.5C3 15.5 3.6 12.5 5.5 10.5C6.7 9.3 7.3 8 7.9 6.2C8.5 4.8 9.7 3.5 10.9 4.1C12.1 4.7 12.7 4.7 13.9 5.9C15.1 7.1 15.7 9.5 16.3 11.3C16.9 13.1 16.3 15.5 16.3 15.5Z" fill="currentColor" opacity="0.4"/><path d="M3 15.5C3 15.5 3.6 12.5 5.5 10.5C6.7 9.3 7.3 8 7.9 6.2C8.5 4.8 9.7 3.5 10.9 4.1C12.1 4.7 12.7 4.7 13.9 5.9C15.1 7.1 15.7 9.5 16.3 11.3C16.9 13.1 16.3 15.5 16.3 15.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -5294,6 +5367,62 @@ function saveArchive() {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(archiveState),
   }).catch(() => {});
+}
+
+// ── Multi-select mode ──
+const selectedCardIds = new Set();
+
+function enterSelectMode() {
+  document.body.classList.add('select-mode');
+  document.getElementById('fab-stack').hidden = true;
+  updateSelectBar();
+}
+
+function exitSelectMode() {
+  document.body.classList.remove('select-mode');
+  selectedCardIds.clear();
+  document.querySelectorAll('.card.selected').forEach(el => el.classList.remove('selected'));
+  document.getElementById('select-bar').classList.remove('active');
+  if (currentView !== 'archive') document.getElementById('fab-stack').hidden = false;
+}
+
+function toggleSelectCard(cardId, cardEl) {
+  if (selectedCardIds.has(cardId)) {
+    selectedCardIds.delete(cardId);
+    cardEl.classList.remove('selected');
+  } else {
+    selectedCardIds.add(cardId);
+    cardEl.classList.add('selected');
+  }
+  updateSelectBar();
+}
+
+function updateSelectBar() {
+  const bar = document.getElementById('select-bar');
+  const count = selectedCardIds.size;
+  document.getElementById('select-bar-count').textContent = count + ' selected';
+  if (count > 0) bar.classList.add('active');
+  else bar.classList.remove('active');
+}
+
+function archiveSelected() {
+  if (selectedCardIds.size === 0) return;
+  const now = new Date().toISOString();
+  for (const cardId of selectedCardIds) {
+    const card = state.cards.find(c => c.id === cardId);
+    if (!card) continue;
+    archiveState.cards.push({
+      ...card,
+      archivedAt: now,
+      archivedFrom: card.column,
+      domain: activeDomain,
+    });
+    state.cards = state.cards.filter(c => c.id !== cardId);
+  }
+  saveState();
+  saveArchive();
+  exitSelectMode();
+  renderAll();
 }
 
 function archiveCard(cardId) {
