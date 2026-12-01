@@ -5450,6 +5450,26 @@ document.addEventListener('click', (e) => {
   }
 }, true);
 
+// Long-press on mobile to enter select mode
+let _lpTimer = null;
+let _lpCardEl = null;
+document.addEventListener('touchstart', (e) => {
+  const cardEl = e.target.closest('.card');
+  if (!cardEl || e.target.closest('.card-edit-btn') || e.target.closest('[contenteditable="true"]')) return;
+  _lpCardEl = cardEl;
+  _lpTimer = setTimeout(() => {
+    if (!_lpCardEl) return;
+    e.preventDefault();
+    if (!document.body.classList.contains('select-mode')) enterSelectMode();
+    toggleSelectCard(_lpCardEl.dataset.cardId, _lpCardEl);
+    _lpCardEl = null;
+    // Vibrate if supported
+    if (navigator.vibrate) navigator.vibrate(30);
+  }, 500);
+}, { passive: false });
+document.addEventListener('touchmove', () => { clearTimeout(_lpTimer); _lpCardEl = null; });
+document.addEventListener('touchend', () => { clearTimeout(_lpTimer); _lpCardEl = null; });
+
 function archiveCard(cardId) {
   const card = state.cards.find(c => c.id === cardId);
   if (!card) return;
