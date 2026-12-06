@@ -706,7 +706,7 @@ body.select-mode .card { cursor: pointer; }
   border-radius: var(--radius);
   box-shadow: var(--shadow-md);
   padding: 20px 24px;
-  width: 360px;
+  width: 480px;
   max-width: calc(100vw - 32px);
   max-height: calc(100vh - 160px);
   overflow-y: auto;
@@ -743,11 +743,14 @@ body.select-mode .card { cursor: pointer; }
 }
 .project-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  padding: 6px 0;
+  gap: 6px 8px;
+  padding: 8px 0;
   cursor: grab;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 50%, transparent);
 }
+.project-row:last-child { border-bottom: none; }
 .project-row.sortable-chosen { cursor: grabbing; opacity: 0.7; }
 .project-row.sortable-ghost { opacity: 0.3; }
 .project-row .drag-handle {
@@ -768,8 +771,9 @@ body.select-mode .card { cursor: pointer; }
   color: var(--text);
   padding: 4px 8px;
   border-radius: var(--radius-sm);
-  flex: 1;
+  flex: 1 1 100%;
   min-width: 0;
+  order: 1;
 }
 .project-row input:focus { outline: none; border-color: var(--accent); }
 
@@ -2577,6 +2581,27 @@ async function buildCombinedState() {
     (ds.projects || []).forEach(p => merged.projects.push({ ...p, id: key + '::' + p.id }));
     (ds.cards || []).forEach(c => merged.cards.push({ ...c, projectId: c.projectId ? key + '::' + c.projectId : c.projectId, _domain: key }));
   }
+  // Deduplicate projects across personal/home: if same name exists in both, keep the first
+  // and remap cards from the duplicate to the kept one.
+  const seenNames = {};
+  const projectRemap = {};
+  merged.projects = merged.projects.filter(p => {
+    const nameKey = (p.name || '').trim().toLowerCase();
+    if (seenNames[nameKey]) {
+      // This is a duplicate — remap its cards to the kept project
+      projectRemap[p.id] = seenNames[nameKey];
+      return false;
+    }
+    seenNames[nameKey] = p.id;
+    return true;
+  });
+  if (Object.keys(projectRemap).length > 0) {
+    merged.cards.forEach(c => {
+      if (c.projectId && projectRemap[c.projectId]) {
+        c.projectId = projectRemap[c.projectId];
+      }
+    });
+  }
   return merged;
 }
 
@@ -2602,17 +2627,61 @@ function saveCombined() {
     }
     if (!c._domain) c._domain = combinedDomainOf(c.projectId) || 'personal';
   });
+  // Build a map of which project name each domain originally had (with its original ID)
+  const _origProjectsByName = {};
+  if (_combinedBase) {
+    COMBINED_DOMAINS.forEach(key => {
+      (_combinedBase[key]?.projects || []).forEach(p => {
+        const nameKey = (p.name || '').trim().toLowerCase();
+        if (!_origProjectsByName[key]) _origProjectsByName[key] = {};
+        _origProjectsByName[key][nameKey] = p.id;
+      });
+    });
+  }
   const payloads = {};
   COMBINED_DOMAINS.forEach(key => {
     const base = _combinedBase && _combinedBase[key] ? _combinedBase[key] : {};
+    // Each domain gets projects that belong to it, PLUS any merged project whose name
+    // also existed in this domain (restore with original ID)
+    const domainProjects = [];
+    const usedNames = new Set();
+    state.projects.forEach(p => {
+      const dom = combinedDomainOf(p.id);
+      const nameKey = (p.name || '').trim().toLowerCase();
+      if (dom === key) {
+        domainProjects.push({ ...p, id: combinedStrip(p.id) });
+        usedNames.add(nameKey);
+      }
+    });
+    // For merged projects from OTHER domains, replicate into this domain if it originally had one
+    state.projects.forEach(p => {
+      const dom = combinedDomainOf(p.id);
+      const nameKey = (p.name || '').trim().toLowerCase();
+      if (dom !== key && !usedNames.has(nameKey) && _origProjectsByName[key]?.[nameKey]) {
+        domainProjects.push({ ...p, id: _origProjectsByName[key][nameKey] });
+        usedNames.add(nameKey);
+      }
+    });
+    // For cards in this domain, map projectId back to this domain's own project ID
+    const domainCards = state.cards.filter(c => c._domain === key).map(c => {
+      let pid = c.projectId ? combinedStrip(c.projectId) : c.projectId;
+      // If the stripped ID doesn't match any project in this domain, find by name
+      if (pid && !domainProjects.some(p => p.id === pid)) {
+        const srcProj = state.projects.find(p => p.id === c.projectId);
+        if (srcProj) {
+          const nameKey = (srcProj.name || '').trim().toLowerCase();
+          const match = domainProjects.find(p => (p.name || '').trim().toLowerCase() === nameKey);
+          if (match) pid = match.id;
+        }
+      }
+      const out = { ...c, projectId: pid };
+      delete out._domain; delete out._resolvedColor; delete out._resolvedProject; delete out._sourceDomain;
+      return out;
+    });
     payloads[key] = {
       ...base,
-      projects: state.projects.filter(p => combinedDomainOf(p.id) === key).map(p => ({ ...p, id: combinedStrip(p.id) })),
-      cards: state.cards.filter(c => c._domain === key).map(c => {
-        const out = { ...c, projectId: c.projectId ? combinedStrip(c.projectId) : c.projectId };
-        delete out._domain; delete out._resolvedColor; delete out._resolvedProject; delete out._sourceDomain;
-        return out;
-      }),
+      projects: domainProjects,
+      cards: domainCards,
     };
     if (_combinedBase) _combinedBase[key] = payloads[key];
     try { localStorage.setItem(DOMAINS[key].storageKey, JSON.stringify(payloads[key])); } catch(e) {}
