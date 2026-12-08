@@ -243,6 +243,44 @@ body {
   background: color-mix(in srgb, var(--accent) 3%, var(--bg));
 }
 
+/* Stacked Horizons layout: left column stacks This Month / Next Week / This Week vertically */
+.board.stacked-horizons {
+  grid-template-columns: 1fr 1fr 1fr;
+  grid-template-rows: auto 1fr;
+}
+.stacked-horizons .stacked-col {
+  grid-column: 1;
+  grid-row: 2;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--border-light);
+  overflow-y: auto;
+  overflow-x: hidden;
+  min-width: 0;
+}
+.stacked-horizons .stacked-col .stacked-section {
+  display: flex;
+  flex-direction: column;
+  border-bottom: 2px solid var(--border);
+  padding-bottom: 4px;
+}
+.stacked-horizons .stacked-col .stacked-section:last-child {
+  border-bottom: none;
+  flex: 1;
+}
+.stacked-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px 0;
+}
+.stacked-section-header .column-title { font-size: 11px; }
+.stacked-horizons .column:nth-child(3) { grid-column: 2; }
+.stacked-horizons .column:nth-child(4) { grid-column: 3; }
+.stacked-horizons .column-header.stacked-header { grid-column: 1; }
+.stacked-horizons .column-header:nth-child(2) { grid-column: 2; }
+.stacked-horizons .column-header:nth-child(3) { grid-column: 3; }
+
 /* Far-column fade for Horizons view */
 .column[data-urgency="far"],
 .column-header[data-urgency="far"] {
@@ -3034,29 +3072,43 @@ function renderBoard() {
   const dates = getColumnDates();
   const dayDates = getDayDates();
   board.innerHTML = '';
-  board.style.setProperty('--col-count', COLUMNS.length);
 
   const urgencyMap = { 'this-week': 'near', 'next-week': 'near', 'this-month': 'mid', 'later': 'far', 'someday': 'far' };
 
-  COLUMNS.forEach((col, i) => {
+  // Stacked layout: left column stacks This Month / Next Week / This Week vertically
+  // Later and Someday stay as regular tall columns
+  const stackedIds = ['this-week', 'next-week', 'this-month'];
+  const sideIds = ['later', 'someday'];
+  const stackedCols = stackedIds.map(id => COLUMNS.find(c => c.id === id)).filter(Boolean);
+  const sideCols = sideIds.map(id => COLUMNS.find(c => c.id === id)).filter(Boolean);
+
+  board.classList.add('stacked-horizons');
+  board.style.setProperty('--col-count', 1 + sideCols.length);
+
+  // Header for stacked area
+  const stackedCount = stackedCols.reduce((sum, col) => {
+    if (col.hasDays) return sum + state.cards.filter(c => c.column === THIS_WEEK_ROCKS.id).length;
+    if (col.hasNextWeekDays) return sum + state.cards.filter(c => c.column === col.id).length;
+    return sum + state.cards.filter(c => c.column === col.id).length;
+  }, 0);
+  const stackHdr = document.createElement('div');
+  stackHdr.className = 'column-header stacked-header';
+  stackHdr.dataset.urgency = 'near';
+  stackHdr.innerHTML = `
+    <span class="column-title">Planning</span>
+    ${stackedCount > 0 ? `<span class="column-count">${stackedCount}</span>` : ''}
+  `;
+  board.appendChild(stackHdr);
+
+  // Headers for side columns
+  sideCols.forEach((col, i) => {
     const hdr = document.createElement('div');
     hdr.className = 'column-header';
-    hdr.style.gridColumn = i + 1;
     if (urgencyMap[col.id]) hdr.dataset.urgency = urgencyMap[col.id];
-    if (i === COLUMNS.length - 1) hdr.style.borderRight = 'none';
-
-    let count = 0;
-    if (col.hasDays) {
-      count = state.cards.filter(c => c.column === THIS_WEEK_ROCKS.id).length;
-    } else if (col.hasNextWeekDays) {
-      const nwDays = getDomainConfig().nextWeekDays || [];
-      count = state.cards.filter(c => c.column === col.id).length;
-    } else if (col.hasMonths) {
-      count = state.cards.filter(c => LATER_MONTHS.some(m => m.id === c.column)).length;
-    } else {
-      count = state.cards.filter(c => c.column === col.id).length;
-    }
-
+    if (i === sideCols.length - 1) hdr.style.borderRight = 'none';
+    const count = col.hasMonths
+      ? state.cards.filter(c => LATER_MONTHS.some(m => m.id === c.column)).length
+      : state.cards.filter(c => c.column === col.id).length;
     hdr.innerHTML = `
       <span class="column-title">${col.label}</span>
       ${count > 0 ? `<span class="column-count">${count}</span>` : ''}
@@ -3064,20 +3116,24 @@ function renderBoard() {
     board.appendChild(hdr);
   });
 
-  COLUMNS.forEach((col, i) => {
-    const colEl = document.createElement('div');
-    colEl.className = 'column';
-    colEl.dataset.columnId = col.id;
-    if (urgencyMap[col.id]) colEl.dataset.urgency = urgencyMap[col.id];
-    colEl.style.gridColumn = i + 1;
-    if (i === COLUMNS.length - 1) colEl.style.borderRight = 'none';
+  // Build stacked column (left)
+  const stackedEl = document.createElement('div');
+  stackedEl.className = 'stacked-col';
+  stackedEl.dataset.urgency = 'near';
 
+  // Order: This Week (top) → Next Week → This Month (bottom)
+  stackedCols.forEach(col => {
+    const section = document.createElement('div');
+    section.className = 'stacked-section';
     const dateStr = dates[col.id] || '';
 
+    let sectionCount = 0;
+    let contentHTML = '';
+
     if (col.hasDays) {
-      // Horizons only shows Big Rocks — day-level cards live in the Week view
       const rocksCards = state.cards.filter(c => c.column === THIS_WEEK_ROCKS.id).sort((a,b) => (a.order||0) - (b.order||0));
-      colEl.innerHTML = `
+      sectionCount = rocksCards.length;
+      contentHTML = `
         ${dateStr ? `<div class="column-sub-date">${dateStr}</div>` : ''}
         <button class="add-card-btn" onclick="showAddForm(this, '${THIS_WEEK_ROCKS.id}')">+ Add</button>
         <div class="card-list" data-column="${THIS_WEEK_ROCKS.id}">
@@ -3085,16 +3141,49 @@ function renderBoard() {
         </div>
       `;
     } else if (col.hasNextWeekDays) {
-      // Horizons only shows generic next-week cards, not day-specific ones
       const nwCards = state.cards.filter(c => c.column === col.id).sort((a,b) => (a.order||0) - (b.order||0));
-      colEl.innerHTML = `
+      sectionCount = nwCards.length;
+      contentHTML = `
         ${dateStr ? `<div class="column-sub-date">${dateStr}</div>` : ''}
         <button class="add-card-btn" onclick="showAddForm(this, '${col.id}')">+ Add</button>
         <div class="card-list" data-column="${col.id}">
           ${nwCards.map(c => renderCard(c)).join('')}
         </div>
       `;
-    } else if (col.hasMonths) {
+    } else {
+      const cards = state.cards.filter(c => c.column === col.id);
+      sectionCount = cards.length;
+      contentHTML = `
+        ${dateStr ? `<div class="column-sub-date">${dateStr}</div>` : ''}
+        <button class="add-card-btn" onclick="showAddForm(this, '${col.id}')">+ Add</button>
+        <div class="card-list" data-column="${col.id}">
+          ${cards.map(c => renderCard(c)).join('')}
+        </div>
+      `;
+    }
+
+    section.innerHTML = `
+      <div class="stacked-section-header">
+        <span class="column-title">${col.label}</span>
+        ${sectionCount > 0 ? `<span class="column-count">${sectionCount}</span>` : ''}
+      </div>
+      ${contentHTML}
+    `;
+    stackedEl.appendChild(section);
+  });
+  board.appendChild(stackedEl);
+
+  // Side columns (Later, Someday)
+  sideCols.forEach((col, i) => {
+    const colEl = document.createElement('div');
+    colEl.className = 'column';
+    colEl.dataset.columnId = col.id;
+    if (urgencyMap[col.id]) colEl.dataset.urgency = urgencyMap[col.id];
+    if (i === sideCols.length - 1) colEl.style.borderRight = 'none';
+
+    const dateStr = dates[col.id] || '';
+
+    if (col.hasMonths) {
       colEl.innerHTML = LATER_MONTHS.map(month => {
         const monthCards = state.cards.filter(c => c.column === month.id);
         return `
