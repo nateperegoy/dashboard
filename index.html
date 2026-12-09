@@ -1187,6 +1187,10 @@ body.select-mode .card { cursor: pointer; }
 .cal-slot-area.drag-over {
   background: color-mix(in srgb, var(--accent) 8%, transparent);
 }
+.cal-slot-area.cal-drop-ready {
+  outline: 1px dashed color-mix(in srgb, var(--accent) 25%, transparent);
+  outline-offset: -1px;
+}
 .cal-event {
   position: absolute;
   left: 4px;
@@ -4520,6 +4524,8 @@ async function showToday(targetDate, targetCol) {
   // Make today cards sortable — syncs order back to state (and Week view)
   const todayCardList = view.querySelector('.today-card-list');
   if (todayCardList) {
+    // Track mouse position so we can detect drops on the calendar
+    let _lastDragX = 0, _lastDragY = 0, _dragMouseTracker = null;
     new Sortable(todayCardList, {
       animation: 200,
       ghostClass: 'sortable-ghost',
@@ -4531,13 +4537,44 @@ async function showToday(targetDate, targetCol) {
           title: dragEl.dataset.dragTitle || '', color: dragEl.dataset.dragColor || ''
         }));
       },
-      onStart: function() {
+      onStart: function(evt) {
         const fab = document.getElementById('archive-fab');
         if (fab) fab.classList.add('drag-active');
+        // Highlight calendar as a drop target
+        document.querySelectorAll('.cal-slot-area').forEach(s => s.classList.add('cal-drop-ready'));
+        // Track mouse for calendar drop detection
+        _dragMouseTracker = function(e) { _lastDragX = e.clientX; _lastDragY = e.clientY; };
+        document.addEventListener('dragover', _dragMouseTracker);
       },
       onEnd: function(evt) {
         const fab = document.getElementById('archive-fab');
         if (fab) fab.classList.remove('drag-active');
+        document.querySelectorAll('.cal-slot-area').forEach(s => {
+          s.classList.remove('cal-drop-ready');
+          s.classList.remove('drag-over');
+        });
+        if (_dragMouseTracker) {
+          document.removeEventListener('dragover', _dragMouseTracker);
+          _dragMouseTracker = null;
+        }
+
+        // Check if the drag ended over a calendar slot
+        const dropTarget = document.elementFromPoint(_lastDragX, _lastDragY);
+        const calSlot = dropTarget && dropTarget.closest('.cal-slot-area');
+        if (calSlot) {
+          // Dropped on calendar — trigger time blocking
+          const dragEl = evt.item;
+          const data = {
+            type: 'card',
+            id: dragEl.dataset.cardId,
+            title: dragEl.dataset.dragTitle || '',
+            color: dragEl.dataset.dragColor || ''
+          };
+          showDurationPicker(calSlot.dataset.slotTime, data);
+          return; // Don't update card order — this was a calendar drop
+        }
+
+        // Normal reorder within the list
         const col = evt.to.dataset.column;
         const orderedIds = Array.from(evt.to.querySelectorAll('.today-card')).map(el => el.dataset.cardId);
         orderedIds.forEach((id, i) => {
