@@ -243,12 +243,18 @@ body {
   background: color-mix(in srgb, var(--accent) 3%, var(--bg));
 }
 
-/* Stacked Horizons layout: left column stacks This Month / Next Week / This Week vertically */
-.board.stacked-horizons {
-  grid-template-columns: 1fr 1fr 1fr;
+/* Horizons 2-panel layout: Present (left) | Future (right) */
+.board.horizons-layout {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   grid-template-rows: auto 1fr;
 }
-.stacked-horizons .stacked-col {
+/* Top-level headers */
+.horizons-layout .hz-header-present { grid-column: 1; grid-row: 1; }
+.horizons-layout .hz-header-future { grid-column: 2; grid-row: 1; border-right: none; }
+
+/* Present panel: This Month on top, This Week + Next Week side-by-side below */
+.horizons-layout .hz-present {
   grid-column: 1;
   grid-row: 2;
   display: flex;
@@ -258,28 +264,53 @@ body {
   overflow-x: hidden;
   min-width: 0;
 }
-.stacked-horizons .stacked-col .stacked-section {
+.hz-section {
   display: flex;
   flex-direction: column;
-  border-bottom: 2px solid var(--border);
-  padding-bottom: 4px;
 }
-.stacked-horizons .stacked-col .stacked-section:last-child {
-  border-bottom: none;
-  flex: 1;
-}
-.stacked-section-header {
+.hz-section-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: 8px 12px 0;
 }
-.stacked-section-header .column-title { font-size: 11px; }
-.stacked-horizons .column:nth-child(3) { grid-column: 2; }
-.stacked-horizons .column:nth-child(4) { grid-column: 3; }
-.stacked-horizons .column-header.stacked-header { grid-column: 1; }
-.stacked-horizons .column-header:nth-child(2) { grid-column: 2; }
-.stacked-horizons .column-header:nth-child(3) { grid-column: 3; }
+.hz-section-header .column-title { font-size: 11px; }
+.hz-present .hz-top-section {
+  border-bottom: 2px solid var(--border);
+  padding-bottom: 4px;
+}
+.hz-present .hz-bottom-row {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.hz-present .hz-bottom-row .hz-section {
+  flex: 1;
+  overflow-y: auto;
+  min-width: 0;
+}
+.hz-present .hz-bottom-row .hz-section:first-child {
+  border-right: 1px solid var(--border-light);
+}
+
+/* Future panel: Later on top, Someday below */
+.horizons-layout .hz-future {
+  grid-column: 2;
+  grid-row: 2;
+  display: flex;
+  flex-direction: column;
+  border-right: none;
+  overflow-y: auto;
+  overflow-x: hidden;
+  min-width: 0;
+}
+.hz-future .hz-section.hz-later {
+  border-bottom: 2px solid var(--border);
+  padding-bottom: 4px;
+}
+.hz-future .hz-section.hz-someday {
+  flex: 1;
+}
 
 /* Far-column fade for Horizons view */
 .column[data-urgency="far"],
@@ -3077,137 +3108,150 @@ function renderBoard() {
 
   const urgencyMap = { 'this-week': 'near', 'next-week': 'near', 'this-month': 'mid', 'later': 'far', 'someday': 'far' };
 
-  // Stacked layout: left column stacks This Month / Next Week / This Week vertically
-  // Later and Someday stay as regular tall columns
-  const stackedIds = ['this-week', 'next-week', 'this-month'];
-  const sideIds = ['later', 'someday'];
-  const stackedCols = stackedIds.map(id => COLUMNS.find(c => c.id === id)).filter(Boolean);
-  const sideCols = sideIds.map(id => COLUMNS.find(c => c.id === id)).filter(Boolean);
+  // 2-panel Horizons layout matching Nate's sketch:
+  // PRESENT (left): This Month on top, This Week + Next Week side-by-side below
+  // FUTURE (right): Later on top, Someday below
+  const thisMonthCol = COLUMNS.find(c => c.id === 'this-month');
+  const thisWeekCol = COLUMNS.find(c => c.id === 'this-week');
+  const nextWeekCol = COLUMNS.find(c => c.id === 'next-week');
+  const laterCol = COLUMNS.find(c => c.id === 'later');
+  const somedayCol = COLUMNS.find(c => c.id === 'someday');
 
-  board.classList.add('stacked-horizons');
-  board.style.setProperty('--col-count', 1 + sideCols.length);
+  board.classList.add('horizons-layout');
 
-  // Header for stacked area
-  const stackedCount = stackedCols.reduce((sum, col) => {
-    if (col.hasDays) return sum + state.cards.filter(c => c.column === THIS_WEEK_ROCKS.id).length;
-    if (col.hasNextWeekDays) return sum + state.cards.filter(c => c.column === col.id).length;
-    return sum + state.cards.filter(c => c.column === col.id).length;
-  }, 0);
-  const stackHdr = document.createElement('div');
-  stackHdr.className = 'column-header stacked-header';
-  stackHdr.dataset.urgency = 'near';
-  stackHdr.innerHTML = `
-    <span class="column-title">Planning</span>
-    ${stackedCount > 0 ? `<span class="column-count">${stackedCount}</span>` : ''}
-  `;
-  board.appendChild(stackHdr);
-
-  // Headers for side columns
-  sideCols.forEach((col, i) => {
-    const hdr = document.createElement('div');
-    hdr.className = 'column-header';
-    if (urgencyMap[col.id]) hdr.dataset.urgency = urgencyMap[col.id];
-    if (i === sideCols.length - 1) hdr.style.borderRight = 'none';
-    const count = col.hasMonths
-      ? state.cards.filter(c => LATER_MONTHS.some(m => m.id === c.column)).length
-      : state.cards.filter(c => c.column === col.id).length;
-    hdr.innerHTML = `
-      <span class="column-title">${col.label}</span>
-      ${count > 0 ? `<span class="column-count">${count}</span>` : ''}
-    `;
-    board.appendChild(hdr);
-  });
-
-  // Build stacked column (left)
-  const stackedEl = document.createElement('div');
-  stackedEl.className = 'stacked-col';
-  stackedEl.dataset.urgency = 'near';
-
-  // Order: This Week (top) → Next Week → This Month (bottom)
-  stackedCols.forEach(col => {
-    const section = document.createElement('div');
-    section.className = 'stacked-section';
+  // Helper to build section content
+  function buildSectionContent(col) {
     const dateStr = dates[col.id] || '';
-
-    let sectionCount = 0;
-    let contentHTML = '';
-
     if (col.hasDays) {
       const rocksCards = state.cards.filter(c => c.column === THIS_WEEK_ROCKS.id).sort((a,b) => (a.order||0) - (b.order||0));
-      sectionCount = rocksCards.length;
-      contentHTML = `
+      return { count: rocksCards.length, html: `
         ${dateStr ? `<div class="column-sub-date">${dateStr}</div>` : ''}
         <button class="add-card-btn" onclick="showAddForm(this, '${THIS_WEEK_ROCKS.id}')">+ Add</button>
-        <div class="card-list" data-column="${THIS_WEEK_ROCKS.id}">
-          ${rocksCards.map(c => renderCard(c)).join('')}
-        </div>
-      `;
+        <div class="card-list" data-column="${THIS_WEEK_ROCKS.id}">${rocksCards.map(c => renderCard(c)).join('')}</div>
+      `};
     } else if (col.hasNextWeekDays) {
       const nwCards = state.cards.filter(c => c.column === col.id).sort((a,b) => (a.order||0) - (b.order||0));
-      sectionCount = nwCards.length;
-      contentHTML = `
+      return { count: nwCards.length, html: `
         ${dateStr ? `<div class="column-sub-date">${dateStr}</div>` : ''}
         <button class="add-card-btn" onclick="showAddForm(this, '${col.id}')">+ Add</button>
-        <div class="card-list" data-column="${col.id}">
-          ${nwCards.map(c => renderCard(c)).join('')}
-        </div>
-      `;
+        <div class="card-list" data-column="${col.id}">${nwCards.map(c => renderCard(c)).join('')}</div>
+      `};
     } else {
       const cards = state.cards.filter(c => c.column === col.id);
-      sectionCount = cards.length;
-      contentHTML = `
+      return { count: cards.length, html: `
         ${dateStr ? `<div class="column-sub-date">${dateStr}</div>` : ''}
         <button class="add-card-btn" onclick="showAddForm(this, '${col.id}')">+ Add</button>
-        <div class="card-list" data-column="${col.id}">
-          ${cards.map(c => renderCard(c)).join('')}
-        </div>
-      `;
+        <div class="card-list" data-column="${col.id}">${cards.map(c => renderCard(c)).join('')}</div>
+      `};
     }
+  }
 
-    section.innerHTML = `
-      <div class="stacked-section-header">
-        <span class="column-title">${col.label}</span>
-        ${sectionCount > 0 ? `<span class="column-count">${sectionCount}</span>` : ''}
-      </div>
-      ${contentHTML}
-    `;
-    stackedEl.appendChild(section);
-  });
-  board.appendChild(stackedEl);
+  // --- HEADERS ---
+  const presentCount = [thisMonthCol, thisWeekCol, nextWeekCol].reduce((s, col) => {
+    if (col.hasDays) return s + state.cards.filter(c => c.column === THIS_WEEK_ROCKS.id).length;
+    if (col.hasNextWeekDays) return s + state.cards.filter(c => c.column === col.id).length;
+    return s + state.cards.filter(c => c.column === col.id).length;
+  }, 0);
+  const hdrPresent = document.createElement('div');
+  hdrPresent.className = 'column-header hz-header-present';
+  hdrPresent.dataset.urgency = 'near';
+  hdrPresent.innerHTML = `<span class="column-title">Present</span>${presentCount > 0 ? `<span class="column-count">${presentCount}</span>` : ''}`;
+  board.appendChild(hdrPresent);
 
-  // Side columns (Later, Someday)
-  sideCols.forEach((col, i) => {
-    const colEl = document.createElement('div');
-    colEl.className = 'column';
-    colEl.dataset.columnId = col.id;
-    if (urgencyMap[col.id]) colEl.dataset.urgency = urgencyMap[col.id];
-    if (i === sideCols.length - 1) colEl.style.borderRight = 'none';
+  const laterCount = state.cards.filter(c => LATER_MONTHS.some(m => m.id === c.column)).length;
+  const somedayCount = state.cards.filter(c => c.column === 'someday').length;
+  const futureCount = laterCount + somedayCount;
+  const hdrFuture = document.createElement('div');
+  hdrFuture.className = 'column-header hz-header-future';
+  hdrFuture.dataset.urgency = 'far';
+  hdrFuture.innerHTML = `<span class="column-title">Future</span>${futureCount > 0 ? `<span class="column-count">${futureCount}</span>` : ''}`;
+  board.appendChild(hdrFuture);
 
-    const dateStr = dates[col.id] || '';
+  // --- PRESENT PANEL ---
+  const presentEl = document.createElement('div');
+  presentEl.className = 'hz-present';
 
-    if (col.hasMonths) {
-      colEl.innerHTML = LATER_MONTHS.map(month => {
-        const monthCards = state.cards.filter(c => c.column === month.id);
-        return `
-          <div class="column-sub-date">${month.label}</div>
-          <button class="add-card-btn" onclick="showAddForm(this, '${month.id}')">+ Add</button>
-          <div class="card-list later-month-list" data-column="${month.id}">
-            ${monthCards.map(c => renderCard(c)).join('')}
-          </div>
-        `;
-      }).join('');
-    } else {
-      const cards = state.cards.filter(c => c.column === col.id);
-      colEl.innerHTML = `
-        <div class="column-sub-date${dateStr ? '' : ' spacer'}">${dateStr || '&nbsp;'}</div>
-        <button class="add-card-btn" onclick="showAddForm(this, '${col.id}')">+ Add</button>
-        <div class="card-list" data-column="${col.id}">
-          ${cards.map(c => renderCard(c)).join('')}
-        </div>
+  // This Month (top, full width)
+  const tmData = buildSectionContent(thisMonthCol);
+  const tmSection = document.createElement('div');
+  tmSection.className = 'hz-section hz-top-section';
+  tmSection.innerHTML = `
+    <div class="hz-section-header">
+      <span class="column-title">${thisMonthCol.label}</span>
+      ${tmData.count > 0 ? `<span class="column-count">${tmData.count}</span>` : ''}
+    </div>
+    ${tmData.html}
+  `;
+  presentEl.appendChild(tmSection);
+
+  // This Week + Next Week (side by side)
+  const bottomRow = document.createElement('div');
+  bottomRow.className = 'hz-bottom-row';
+
+  const twData = buildSectionContent(thisWeekCol);
+  const twSection = document.createElement('div');
+  twSection.className = 'hz-section';
+  twSection.innerHTML = `
+    <div class="hz-section-header">
+      <span class="column-title">${thisWeekCol.label}</span>
+      ${twData.count > 0 ? `<span class="column-count">${twData.count}</span>` : ''}
+    </div>
+    ${twData.html}
+  `;
+  bottomRow.appendChild(twSection);
+
+  const nwData = buildSectionContent(nextWeekCol);
+  const nwSection = document.createElement('div');
+  nwSection.className = 'hz-section';
+  nwSection.innerHTML = `
+    <div class="hz-section-header">
+      <span class="column-title">${nextWeekCol.label}</span>
+      ${nwData.count > 0 ? `<span class="column-count">${nwData.count}</span>` : ''}
+    </div>
+    ${nwData.html}
+  `;
+  bottomRow.appendChild(nwSection);
+
+  presentEl.appendChild(bottomRow);
+  board.appendChild(presentEl);
+
+  // --- FUTURE PANEL ---
+  const futureEl = document.createElement('div');
+  futureEl.className = 'hz-future';
+
+  // Later (with month sub-sections)
+  const laterSection = document.createElement('div');
+  laterSection.className = 'hz-section hz-later';
+  laterSection.innerHTML = `
+    <div class="hz-section-header">
+      <span class="column-title">${laterCol.label}</span>
+      ${laterCount > 0 ? `<span class="column-count">${laterCount}</span>` : ''}
+    </div>
+    ${LATER_MONTHS.map(month => {
+      const monthCards = state.cards.filter(c => c.column === month.id);
+      return `
+        <div class="column-sub-date">${month.label}</div>
+        <button class="add-card-btn" onclick="showAddForm(this, '${month.id}')">+ Add</button>
+        <div class="card-list later-month-list" data-column="${month.id}">${monthCards.map(c => renderCard(c)).join('')}</div>
       `;
-    }
-    board.appendChild(colEl);
-  });
+    }).join('')}
+  `;
+  futureEl.appendChild(laterSection);
+
+  // Someday
+  const sdData = buildSectionContent(somedayCol);
+  const sdSection = document.createElement('div');
+  sdSection.className = 'hz-section hz-someday';
+  sdSection.innerHTML = `
+    <div class="hz-section-header">
+      <span class="column-title">${somedayCol.label}</span>
+      ${sdData.count > 0 ? `<span class="column-count">${sdData.count}</span>` : ''}
+    </div>
+    ${sdData.html}
+  `;
+  futureEl.appendChild(sdSection);
+
+  board.appendChild(futureEl);
 
   document.querySelectorAll('.card-list').forEach(list => {
     new Sortable(list, {
