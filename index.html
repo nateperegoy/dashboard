@@ -394,6 +394,8 @@ body {
   border-radius: 12px;
   padding: 0;
   cursor: grab;
+  -webkit-user-select: none;
+  user-select: none;
   transition: box-shadow 0.25s ease, border-color 0.25s ease, transform 0.25s ease;
   position: relative;
   overflow: hidden;
@@ -1438,7 +1440,7 @@ body.select-mode .card { cursor: pointer; }
   border-radius: inherit;
   transition: opacity 0.2s ease;
 }
-.today-card { cursor: grab; }
+.today-card { cursor: grab; -webkit-user-select: none; user-select: none; }
 .today-card:hover { box-shadow: 0 4px 16px rgba(0,0,0,0.10), 0 1px 4px rgba(0,0,0,0.06); transform: translateY(-1px); }
 .today-card:hover::before { opacity: 0.25; }
 .today-card.sortable-chosen { box-shadow: var(--shadow-md); cursor: grabbing; transform: translateY(-2px); }
@@ -2112,7 +2114,7 @@ body.select-mode .card { cursor: pointer; }
   margin-bottom: 6px;
   transition: border-color 0.15s, transform 0.15s, box-shadow 0.15s;
 }
-.todoist-task .todoist-task-body { cursor: grab; }
+.todoist-task .todoist-task-body { cursor: grab; -webkit-user-select: none; user-select: none; }
 .todoist-task.sortable-chosen .todoist-task-body { cursor: grabbing; }
 .todoist-task.sortable-chosen { box-shadow: var(--shadow-md); transform: translateY(-1px); }
 .todoist-task.sortable-ghost { opacity: 0.3; }
