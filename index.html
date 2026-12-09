@@ -3450,6 +3450,43 @@ function duplicateCard(cardId) {
   renderAll();
 }
 
+async function moveCardToDomain(cardId, targetDomain) {
+  const card = state.cards.find(c => c.id === cardId);
+  if (!card) return;
+
+  if (combinedToday) {
+    // In combined mode: just change the _domain property
+    card._domain = targetDomain;
+    // Clear project assignment since the target domain may not have the same projects
+    card.projectId = '';
+    saveState();
+    renderAll();
+  } else {
+    // Not in combined mode: remove from current domain state, add to target domain state
+    state.cards = state.cards.filter(c => c.id !== cardId);
+    await saveState();
+
+    // Load target domain, add card, save it
+    let targetState = await loadDomainState(targetDomain) || { projects: [], cards: [] };
+    const movedCard = { ...card };
+    delete movedCard._domain;
+    delete movedCard._resolvedColor;
+    delete movedCard._resolvedProject;
+    delete movedCard._sourceDomain;
+    movedCard.projectId = ''; // clear project since target domain has different projects
+    targetState.cards.push(movedCard);
+    const tCfg = DOMAINS[targetDomain];
+    try { localStorage.setItem(tCfg.storageKey, JSON.stringify(targetState)); } catch(e) {}
+    fetch('/api/board?key=' + tCfg.blobKey, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(targetState),
+    }).catch(() => {});
+
+    renderAll();
+  }
+}
+
 function closeCardMenu() {
   const existing = document.querySelector('.card-menu-overlay');
   if (existing) existing.remove();
@@ -3498,6 +3535,22 @@ function openCardMenu(cardId, btnEl) {
       ${state.projects.map(p => `<div class="project-option ${card.projectId === p.id ? 'active' : ''}" data-project-id="${p.id}"><div class="color-dot" style="background:${p.color}"></div>${esc(projectLabel(p))}</div>`).join('')}
     </div>
     <div class="card-menu-divider"></div>
+    ${(() => {
+      const allDomains = ['work', 'personal', 'home'];
+      const cardDomain = card._domain || activeDomain;
+      const otherDomains = allDomains.filter(d => d !== cardDomain);
+      if (otherDomains.length === 0) return '';
+      return `
+        <div class="card-menu-section">Move to</div>
+        ${otherDomains.map(d => `
+          <div class="card-menu-item" data-action="move-domain" data-target-domain="${d}">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+            ${DOMAINS[d].label}
+          </div>
+        `).join('')}
+        <div class="card-menu-divider"></div>
+      `;
+    })()}
     <div class="card-menu-item" data-action="duplicate">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
       Duplicate
@@ -3546,7 +3599,10 @@ function openCardMenu(cardId, btnEl) {
   menu.querySelectorAll('.card-menu-item').forEach(item => {
     item.addEventListener('click', () => {
       const action = item.dataset.action;
-      if (action === 'duplicate') {
+      if (action === 'move-domain') {
+        closeCardMenu();
+        moveCardToDomain(cardId, item.dataset.targetDomain);
+      } else if (action === 'duplicate') {
         closeCardMenu();
         duplicateCard(cardId);
       } else if (action === 'archive') {
