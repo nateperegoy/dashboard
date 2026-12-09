@@ -2770,9 +2770,11 @@ async function showCombinedToday() {
     btn.classList.toggle('active-domain', btn.dataset.domain === 'combined');
   });
   document.title = 'Dashboard';
-  // Switch to today view with combined fetch
-  setActiveTab('today');
-  showToday();
+  // Stay on the current view (Horizons, Week or Today). Punch and Archive have no merged
+  // version, so those fall back to Today.
+  if (currentView === 'week') showWeek();
+  else if (currentView === 'horizons') showHorizons();
+  else { setActiveTab('today'); showToday(); }
 }
 
 // Listen for color scheme changes to update domain theme
@@ -5968,6 +5970,7 @@ function getScheduledDomain() {
   setupArchiveDragTarget();
 
   if (scheduled === 'combined') {
+    currentView = 'today'; // scheduled P+H opens on Today
     showCombinedToday();
   } else {
     // Work hours — default to week, respect last-saved view
