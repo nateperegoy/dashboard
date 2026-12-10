@@ -346,6 +346,50 @@ body {
   .hz-future .hz-section.hz-later {
     border-bottom: 1px solid var(--border-light);
   }
+
+  /* Phone order is by urgency: This Week, Next Week, This Month, Later, Someday.
+     The three wrappers dissolve so every section can be ordered on its own. */
+  .horizons-layout .hz-present,
+  .hz-present .hz-bottom-row,
+  .horizons-layout .hz-future { display: contents; }
+  .horizons-layout .hz-section { border-bottom: 1px solid var(--border-light); padding-bottom: 4px; }
+  .hz-section[data-hz="tw"] { order: 1; }
+  .hz-section[data-hz="nw"] { order: 2; }
+  .hz-section[data-hz="tm"] { order: 3; }
+  .hz-section[data-hz="later"] { order: 4; }
+  .hz-section[data-hz="someday"] { order: 5; }
+  /* Tap a section header to fold it; Later and Someday start folded */
+  .hz-section-header {
+    cursor: pointer;
+    padding: 12px 14px 6px;
+    min-height: 44px;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .hz-section-header::after {
+    content: "\25BE";
+    margin-left: auto;
+    padding-left: 10px;
+    color: var(--text-muted);
+    font-size: 14px;
+    transition: transform 0.15s ease;
+  }
+  .hz-section.hz-collapsed .hz-section-header::after { transform: rotate(-90deg); }
+  .hz-section.hz-collapsed > :not(.hz-section-header) { display: none; }
+}
+
+/* Tablet: Future drops below Present, Later and Someday sit side by side */
+@media (min-width: 601px) and (max-width: 900px) {
+  .board.horizons-layout { grid-template-columns: 1fr; grid-template-rows: auto auto auto auto; }
+  .horizons-layout .hz-header-present { grid-column: 1; grid-row: 1; }
+  .horizons-layout .hz-present { grid-column: 1; grid-row: 2; border-right: none; overflow-y: visible; }
+  .horizons-layout .hz-header-future { grid-column: 1; grid-row: 3; border-top: 2px solid var(--border); }
+  .horizons-layout .hz-future {
+    grid-column: 1; grid-row: 4;
+    flex-direction: row;
+    overflow-y: visible;
+  }
+  .hz-future .hz-section { flex: 1; min-width: 0; }
+  .hz-future .hz-section.hz-later { border-bottom: none; border-right: 1px solid var(--border-light); }
 }
 
 /* Far-column fade for Horizons view */
@@ -3142,6 +3186,24 @@ function showHorizons() {
   renderBoard();
 }
 
+const HZ_COLLAPSE_KEY = 'dashboard-hz-collapsed-v1';
+function hzCollapsed(key) {
+  try {
+    const m = JSON.parse(localStorage.getItem(HZ_COLLAPSE_KEY) || '{}');
+    if (key in m) return !!m[key];
+  } catch(e) {}
+  return key === 'later' || key === 'someday';
+}
+function toggleHzSection(key, el) {
+  const next = !hzCollapsed(key);
+  try {
+    const m = JSON.parse(localStorage.getItem(HZ_COLLAPSE_KEY) || '{}');
+    m[key] = next;
+    localStorage.setItem(HZ_COLLAPSE_KEY, JSON.stringify(m));
+  } catch(e) {}
+  if (el) el.classList.toggle('hz-collapsed', next);
+}
+
 function renderBoard() {
   const board = document.getElementById('board');
   const dates = getColumnDates();
@@ -3217,6 +3279,7 @@ function renderBoard() {
   const tmData = buildSectionContent(thisMonthCol);
   const tmSection = document.createElement('div');
   tmSection.className = 'hz-section hz-top-section';
+  tmSection.dataset.hz = 'tm';
   tmSection.innerHTML = `
     <div class="hz-section-header">
       <span class="column-title">${thisMonthCol.label}</span>
@@ -3233,6 +3296,7 @@ function renderBoard() {
   const twData = buildSectionContent(thisWeekCol);
   const twSection = document.createElement('div');
   twSection.className = 'hz-section';
+  twSection.dataset.hz = 'tw';
   twSection.innerHTML = `
     <div class="hz-section-header">
       <span class="column-title">${thisWeekCol.label}</span>
@@ -3245,6 +3309,7 @@ function renderBoard() {
   const nwData = buildSectionContent(nextWeekCol);
   const nwSection = document.createElement('div');
   nwSection.className = 'hz-section';
+  nwSection.dataset.hz = 'nw';
   nwSection.innerHTML = `
     <div class="hz-section-header">
       <span class="column-title">${nextWeekCol.label}</span>
@@ -3264,6 +3329,7 @@ function renderBoard() {
   // Later (with month sub-sections)
   const laterSection = document.createElement('div');
   laterSection.className = 'hz-section hz-later';
+  laterSection.dataset.hz = 'later';
   laterSection.innerHTML = `
     <div class="hz-section-header">
       <span class="column-title">${laterCol.label}</span>
@@ -3284,6 +3350,7 @@ function renderBoard() {
   const sdData = buildSectionContent(somedayCol);
   const sdSection = document.createElement('div');
   sdSection.className = 'hz-section hz-someday';
+  sdSection.dataset.hz = 'someday';
   sdSection.innerHTML = `
     <div class="hz-section-header">
       <span class="column-title">${somedayCol.label}</span>
@@ -3294,6 +3361,14 @@ function renderBoard() {
   futureEl.appendChild(sdSection);
 
   board.appendChild(futureEl);
+
+  // Phone: tap a section header to fold or unfold it (CSS only applies this on narrow screens)
+  board.querySelectorAll('.hz-section[data-hz]').forEach(sec => {
+    const key = sec.dataset.hz;
+    sec.classList.toggle('hz-collapsed', hzCollapsed(key));
+    const hdr = sec.querySelector('.hz-section-header');
+    if (hdr) hdr.addEventListener('click', () => toggleHzSection(key, sec));
+  });
 
   document.querySelectorAll('.card-list').forEach(list => {
     new Sortable(list, {
