@@ -312,6 +312,42 @@ body {
   flex: 1;
 }
 
+/* Mobile: stack everything vertically in time order */
+@media (max-width: 600px) {
+  .board.horizons-layout {
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  .horizons-layout .hz-header-present,
+  .horizons-layout .hz-header-future {
+    display: none;
+  }
+  .horizons-layout .hz-present {
+    border-right: none;
+    overflow-y: visible;
+  }
+  .hz-present .hz-top-section {
+    border-bottom: 1px solid var(--border-light);
+  }
+  .hz-present .hz-bottom-row {
+    flex-direction: column;
+  }
+  .hz-present .hz-bottom-row .hz-section {
+    overflow-y: visible;
+  }
+  .hz-present .hz-bottom-row .hz-section:first-child {
+    border-right: none;
+    border-bottom: 1px solid var(--border-light);
+  }
+  .horizons-layout .hz-future {
+    overflow-y: visible;
+  }
+  .hz-future .hz-section.hz-later {
+    border-bottom: 1px solid var(--border-light);
+  }
+}
+
 /* Far-column fade for Horizons view */
 .column[data-urgency="far"],
 .column-header[data-urgency="far"] {
