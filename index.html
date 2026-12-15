@@ -3744,7 +3744,14 @@ function showAddForm(btn, columnId) {
   btn.hidden = true;
   const form = document.createElement('div');
   form.className = 'add-form';
+  const domainToggle = combinedToday ? `
+    <div class="add-domain-toggle" style="display:flex;gap:4px;margin-bottom:6px">
+      <button type="button" class="add-domain-btn active" data-domain="personal" onclick="selectAddDomain(this)" style="flex:1;font-size:12px;padding:4px 8px;border-radius:var(--radius-sm);border:1px solid var(--border);background:color-mix(in srgb, var(--accent) 15%, var(--surface));color:var(--accent);cursor:pointer;font-weight:600">Personal</button>
+      <button type="button" class="add-domain-btn" data-domain="home" onclick="selectAddDomain(this)" style="flex:1;font-size:12px;padding:4px 8px;border-radius:var(--radius-sm);border:1px solid var(--border);background:transparent;color:var(--text-muted);cursor:pointer;font-weight:500">Home</button>
+    </div>
+  ` : '';
   form.innerHTML = `
+    ${domainToggle}
     <input type="text" placeholder="Focus area or task…" autofocus id="add-input">
     <textarea placeholder="Note (optional)" id="add-note" rows="2" style="font-family:inherit;font-size:13px;border:1px solid var(--border);background:transparent;color:var(--text);width:100%;padding:6px 8px;border-radius:var(--radius-sm);resize:vertical;margin-top:6px;box-sizing:border-box"></textarea>
     <div class="color-picker-row" id="color-picker" style="margin-top:6px">
@@ -3760,8 +3767,17 @@ function showAddForm(btn, columnId) {
   `;
   btn.parentNode.insertBefore(form, btn);
 
-  const firstOption = form.querySelector('.project-option');
-  if (firstOption) firstOption.classList.add('active');
+  // In combined mode, filter projects to the default domain (Personal)
+  if (combinedToday) {
+    form.querySelectorAll('.project-option').forEach(opt => {
+      const projDomain = combinedDomainOf(opt.dataset.projectId);
+      opt.style.display = (projDomain === 'personal') ? '' : 'none';
+    });
+  }
+  const firstVisibleOpt = combinedToday
+    ? (form.querySelector('.project-option:not([style*="none"])'))
+    : form.querySelector('.project-option');
+  if (firstVisibleOpt) firstVisibleOpt.classList.add('active');
 
   const input = form.querySelector('#add-input');
   input.addEventListener('keydown', (e) => {
@@ -3775,6 +3791,32 @@ function selectProject(el) {
   const option = el.closest('.project-option');
   option.closest('.color-picker-row').querySelectorAll('.project-option').forEach(d => d.classList.remove('active'));
   option.classList.add('active');
+}
+
+function selectAddDomain(btn) {
+  btn.closest('.add-domain-toggle').querySelectorAll('.add-domain-btn').forEach(b => {
+    b.classList.remove('active');
+    b.style.background = 'transparent';
+    b.style.color = 'var(--text-muted)';
+    b.style.fontWeight = '500';
+  });
+  btn.classList.add('active');
+  btn.style.background = 'color-mix(in srgb, var(--accent) 15%, var(--surface))';
+  btn.style.color = 'var(--accent)';
+  btn.style.fontWeight = '600';
+
+  // Filter project picker to show only projects from the selected domain
+  const domain = btn.dataset.domain;
+  const form = btn.closest('.add-form');
+  form.querySelectorAll('.project-option').forEach(opt => {
+    const pid = opt.dataset.projectId;
+    const projDomain = combinedDomainOf(pid);
+    opt.style.display = (projDomain === domain) ? '' : 'none';
+    opt.classList.remove('active');
+  });
+  // Auto-select first visible project
+  const firstVisible = form.querySelector('.project-option[style=""]') || form.querySelector('.project-option:not([style*="none"])');
+  if (firstVisible) firstVisible.classList.add('active');
 }
 
 function cancelAdd(el) {
@@ -3803,6 +3845,10 @@ function submitAdd(el, columnId) {
   const activeOption = form.querySelector('.project-option.active');
   const projectId = activeOption ? activeOption.dataset.projectId : state.projects[0]?.id;
 
+  // Read domain toggle before removing form
+  const addDomainBtn = form.querySelector('.add-domain-btn.active');
+  const addDomainChoice = addDomainBtn ? addDomainBtn.dataset.domain : null;
+
   // Remove form from DOM before re-rendering
   const addBtn = form.nextElementSibling;
   form.remove();
@@ -3822,8 +3868,8 @@ function submitAdd(el, columnId) {
     order: state.cards.filter(c => c.column === columnId).length,
   };
   // In combined mode, tag card with its domain so saveCombined routes it correctly
-  if (combinedToday && projectId) {
-    newCard._domain = combinedDomainOf(projectId) || 'personal';
+  if (combinedToday) {
+    newCard._domain = addDomainChoice || combinedDomainOf(projectId) || 'personal';
   }
   state.cards.push(newCard);
   saveState();
