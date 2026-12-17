@@ -5662,7 +5662,7 @@ function renderTodoistSection() {
     return `
       <div class="todoist-task ${priorityClass ? 'priority-' + priorityClass : ''}" data-task-id="${t.id}" data-title="${escAttr(todoistPlainText(t.content))}">
         <button class="todoist-check" onclick="completeTodoistTask('${t.id}')" aria-label="Complete task">✓</button>
-        <div class="todoist-task-body">
+        <div class="todoist-task-body" ${t.url ? `onclick="window.open('${escAttr(t.url)}', '_blank')"` : ''}>
           <div class="todoist-task-title">${todoistText(t.content)}</div>
           ${t.description ? `<div class="todoist-task-desc">${todoistText(t.description)}</div>` : ''}
           <div class="todoist-task-meta">
@@ -5727,7 +5727,7 @@ function renderTodoistColumns(container, tasks) {
     return `
       <div class="todoist-task ${priorityClass ? 'priority-' + priorityClass : ''}" data-task-id="${t.id}" data-title="${escAttr(todoistPlainText(t.content))}">
         <button class="todoist-check" onclick="completeTodoistTask('${t.id}')" aria-label="Complete task">✓</button>
-        <div class="todoist-task-body">
+        <div class="todoist-task-body" ${t.url ? `onclick="window.open('${escAttr(t.url)}', '_blank')"` : ''}>
           <div class="todoist-task-title">${todoistText(t.content)}</div>
           <div class="todoist-task-meta">
             ${isOverdue ? `<span class="todoist-task-overdue">Overdue</span>` : ''}
