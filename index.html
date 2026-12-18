@@ -4857,19 +4857,63 @@ function renderCalendarSlots() {
 
   body.innerHTML = html;
 
-  // Render calendar events (from iCal)
+  // Collect all items (calendar events + time blocks) for overlap detection
+  const allItems = [];
   calendarEvents.forEach(evt => {
     if (evt.allDay) return;
     const startMin = timeToMinutes(evt.start.slice(11, 16));
     const endMin = evt.end ? timeToMinutes(evt.end.slice(11, 16)) : startMin + 30;
-    placeCalendarBlock(body, startMin, endMin, evt.summary, 'cal-event', null, evt.start.slice(11,16));
+    allItems.push({ startMin, endMin, title: evt.summary, className: 'cal-event', block: null, timeLabel: evt.start.slice(11,16) });
   });
-
-  // Render time blocks (user-scheduled tasks)
   blocks.forEach(block => {
     const startMin = timeToMinutes(block.slotTime);
     const endMin = startMin + (block.duration || 30);
-    placeCalendarBlock(body, startMin, endMin, block.title, 'cal-block', block, null);
+    allItems.push({ startMin, endMin, title: block.title, className: 'cal-block', block, timeLabel: null });
+  });
+
+  // Sort by start time, then calendar events first
+  allItems.sort((a, b) => a.startMin - b.startMin || (a.block ? 1 : -1));
+
+  // Assign columns for overlapping items
+  allItems.forEach(item => { item.col = 0; item.totalCols = 1; });
+  for (let i = 0; i < allItems.length; i++) {
+    const group = [allItems[i]];
+    let groupEnd = allItems[i].endMin;
+    for (let j = i + 1; j < allItems.length; j++) {
+      if (allItems[j].startMin < groupEnd) {
+        group.push(allItems[j]);
+        groupEnd = Math.max(groupEnd, allItems[j].endMin);
+      }
+    }
+    if (group.length > 1) {
+      const usedCols = new Set();
+      group.forEach(item => {
+        let col = 0;
+        while (usedCols.has(col)) col++;
+        // Check actual overlap with items already placed in this column
+        let conflict = true;
+        while (conflict) {
+          conflict = false;
+          for (const other of group) {
+            if (other === item) continue;
+            if (other.col === col && other.startMin < item.endMin && other.endMin > item.startMin) {
+              col++;
+              conflict = true;
+              break;
+            }
+          }
+        }
+        item.col = col;
+        usedCols.add(col);
+      });
+      const maxCol = Math.max(...group.map(it => it.col)) + 1;
+      group.forEach(item => { item.totalCols = maxCol; });
+    }
+  }
+
+  // Render all items with column-aware positioning
+  allItems.forEach(item => {
+    placeCalendarBlock(body, item.startMin, item.endMin, item.title, item.className, item.block, item.timeLabel, item.col, item.totalCols);
   });
 
   // Now-line (only show when viewing actual today)
@@ -4939,7 +4983,9 @@ function updateNowLine() {
   }
 }
 
-function placeCalendarBlock(body, startMin, endMin, title, className, block, timeLabel) {
+function placeCalendarBlock(body, startMin, endMin, title, className, block, timeLabel, col, totalCols) {
+  col = col || 0;
+  totalCols = totalCols || 1;
   const calStartMin = CAL_START_HOUR * 60;
   const calEndMin = CAL_END_HOUR * 60;
   if (startMin >= calEndMin || endMin <= calStartMin) return;
@@ -4957,8 +5003,19 @@ function placeCalendarBlock(body, startMin, endMin, title, className, block, tim
   el.style.top = topPx + 'px';
   el.style.height = heightPx + 'px';
   el.style.position = 'absolute';
-  el.style.left = '52px';
-  el.style.right = '4px';
+  // Side-by-side layout when items overlap
+  if (totalCols > 1) {
+    const leftOffset = 52; // px for time labels
+    const rightPad = 4;
+    // Use CSS calc to split the remaining space into columns
+    const pct = (100 / totalCols);
+    el.style.left = `calc(${leftOffset}px + (100% - ${leftOffset + rightPad}px) * ${col / totalCols})`;
+    el.style.width = `calc((100% - ${leftOffset + rightPad}px) * ${1 / totalCols} - 2px)`;
+    el.style.right = 'auto';
+  } else {
+    el.style.left = '52px';
+    el.style.right = '4px';
+  }
 
   if (block && block.color) {
     el.style.setProperty('--card-tint', block.color);
